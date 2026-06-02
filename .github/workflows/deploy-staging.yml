@@ -1,0 +1,48 @@
+name: Deploy Staging
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+
+    env:
+      NEXT_PUBLIC_SENTRY_DISABLED: 'true'
+      NEXT_PUBLIC_APP_URL: ${{ vars.STAGING_URL }}
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up project
+        uses: ./.github/actions/setup-project
+        with:
+          node-version: 24.x
+
+      - name: Type check
+        run: npm run check:types
+
+      - name: Run migrations
+        run: npm run db:migrate
+
+      - name: Build staging
+        run: npm run build:next
+
+      - name: Deploy hook
+        if: ${{ vars.STAGING_DEPLOY_COMMAND != '' }}
+        run: ${{ vars.STAGING_DEPLOY_COMMAND }}
